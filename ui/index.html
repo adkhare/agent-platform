@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent platform sample</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#667085; --line:#e3e6ea; --accent:#2b6cb0; --accent-soft:#e8f0fa; --good:#1a7f4b; --bad:#b42318; --warn-soft:#fff6e0; --warn:#8a5a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171a; --panel:#1c2024; --ink:#e6e8eb; --muted:#98a2b3; --line:#2c3238; --accent:#7fb3ea; --accent-soft:#1f2c3a; --good:#5fd39a; --bad:#ff8a80; --warn-soft:#33290f; --warn:#f0c674; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .app { display:grid; grid-template-columns: minmax(0,1fr) 340px; height:100vh; }
+  @media (max-width: 900px) { .app { grid-template-columns: 1fr; } .side { display:none; } }
+  .chat { display:flex; flex-direction:column; min-width:0; }
+  header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:16px; margin:0 auto 0 0; }
+  header label { font-size:12px; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  select, button, textarea { font:inherit; color:inherit; }
+  select { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:4px 6px; }
+  button { border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  @media (prefers-color-scheme: dark) { button.primary { color:#10151a; } }
+  button:disabled { opacity:.5; cursor:default; }
+  .log { flex:1; overflow-y:auto; padding:20px; }
+  .inner { max-width:760px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+  .user { align-self:flex-end; background:var(--accent-soft); padding:8px 14px; border-radius:14px 14px 4px 14px; max-width:80%; white-space:pre-wrap; }
+  .reply { display:flex; flex-direction:column; gap:8px; }
+  .text { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .step { display:flex; gap:8px; align-items:baseline; font-size:13px; color:var(--muted); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; transform:translateY(-1px); }
+  .dot.running { background:var(--accent); animation:pulse 1s infinite; } .dot.done { background:var(--good); } .dot.failed { background:var(--bad); }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .tag { font-size:11px; border:1px solid var(--line); border-radius:999px; padding:0 7px; }
+  .card { border:1px solid var(--line); background:var(--panel); border-radius:10px; padding:12px 14px; }
+  .card h3 { margin:0 0 8px; font-size:13px; }
+  .approval { border-color:var(--warn); background:var(--warn-soft); }
+  .approval code { display:block; margin:6px 0 10px; font-size:13px; overflow-wrap:anywhere; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .tablewrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:5px 10px 5px 0; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; }
+  .meta { font-size:12px; color:var(--muted); }
+  .meta a { color:var(--accent); cursor:pointer; text-decoration:underline; }
+  .error { color:var(--bad); }
+  .composer { border-top:1px solid var(--line); background:var(--panel); padding:12px 20px; }
+  .composer .inner { flex-direction:row; gap:8px; }
+  textarea { flex:1; resize:none; border:1px solid var(--line); border-radius:10px; padding:9px 12px; background:var(--bg); min-height:42px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; max-width:760px; margin:0 auto 10px; }
+  .chips button { font-size:12px; padding:3px 10px; border-radius:999px; }
+  .side { border-left:1px solid var(--line); background:var(--panel); overflow-y:auto; padding:16px; font-size:13px; }
+  .side h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:18px 0 6px; }
+  .side h2:first-child { margin-top:0; }
+  .kv { display:flex; justify-content:space-between; gap:8px; padding:2px 0; }
+  .kv span:last-child { color:var(--muted); text-align:right; }
+  pre { margin:0; font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .deny { color:var(--bad); } .allow { color:var(--good); }
+</style>
+</head>
+<body>
+<div id="root">Loading… (this page needs internet access once, to fetch React from cdnjs)</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="/ui/reducer.js"></script>
+<script>
+const { useState, useEffect, useRef, useCallback } = React;
+const h = React.createElement;
+const C = window.Conversation;
+
+const SUGGESTIONS = [
+  "Look up customer Initech",
+  "Upgrade customer Globex to pro",
+  "Show open tickets",
+  "Close ticket T-2",
+  "Open a ticket for Umbrella about SSO login failing",
+  "What is the refund policy?",
+];
+
+/* View registry: wire type -> component. An unknown type renders a fallback, never throws. */
+const VIEWS = {
+  table: ({ props }) => h("div", { className: "card" },
+    h("h3", null, props.title || "Table"),
+    h("div", { className: "tablewrap" }, h("table", null,
+      h("thead", null, h("tr", null, (props.columns || []).map((c) => h("th", { key: c }, c)))),
+      h("tbody", null, (props.rows || []).map((r, i) => h("tr", { key: i }, (props.columns || []).map((c) => h("td", { key: c }, String(r[c] ?? ""))))))))),
+};
+const View = ({ view }) => {
+  const Comp = VIEWS[view.type];
+  return Comp ? h(Comp, { props: view.props || {} }) : h("div", { className: "card meta" }, `Unsupported view: ${view.type}`);
+};
+
+function Approval({ question, onDecide, busy }) {
+  const a = question.answered;
+  return h("div", { className: "card approval" },
+    h("h3", null, a ? `Approval ${a === "approve" ? "granted" : a === "reject" ? "rejected" : a}` : "Approval needed"),
+    question.actions.map((act, i) => h("code", { key: i }, `${act.tool}(${JSON.stringify(act.args)})`)),
+    !a && h("div", { className: "row" },
+      h("button", { className: "primary", disabled: busy, onClick: () => onDecide("approve") }, "Approve"),
+      h("button", { disabled: busy, onClick: () => onDecide("reject") }, "Reject"),
+      h("span", { className: "meta" }, "Typing a message will not approve this.")));
+}
+
+function Turn({ turn, onDecide, onTrace, busy }) {
+  return h(React.Fragment, null,
+    turn.user !== null && h("div", { className: "user" }, turn.user),
+    h("div", { className: "reply" },
+      turn.steps.map((s) => h(React.Fragment, { key: s.callId },
+        h("div", { className: "step" },
+          h("span", { className: `dot ${s.status}` }),
+          h("span", null, s.title),
+          h("span", { className: "tag" }, s.readOnly ? "read" : "write"),
+          s.ms != null && h("span", null, `${s.ms} ms`),
+          s.status === "failed" && h("span", { className: "error" }, s.summary)),
+        s.views.map((v, i) => h(View, { key: i, view: v })))),
+      turn.text && h("div", { className: "text" }, turn.text),
+      turn.question && h(Approval, { question: turn.question, onDecide, busy }),
+      turn.error && h("div", { className: "error" }, `${turn.error.message} (${turn.error.code})`),
+      turn.status === "running" && !turn.text && !turn.steps.length && h("div", { className: "step" }, h("span", { className: "dot running" }), "Thinking"),
+      turn.usage && h("div", { className: "meta" },
+        `${turn.usage.model_calls} model calls · ${turn.usage.tool_calls} tool calls · ${turn.usage.input_tokens + turn.usage.output_tokens} tokens · $${turn.usage.cost_usd.toFixed(6)} · `,
+        h("a", { onClick: () => onTrace(turn.traceId) }, "trace"))));
+}
+
+function Side({ platform, trace }) {
+  if (!platform) return h("aside", { className: "side" }, "Loading platform view…");
+  const teams = platform.usage?.teams || {};
+  return h("aside", { className: "side" },
+    h("h2", null, "Agent"),
+    h("div", { className: "kv" }, h("span", null, "identity"), h("span", null, platform.agent.agent_id)),
+    h("div", { className: "kv" }, h("span", null, "model route"), h("span", null, platform.agent.model_route)),
+    h("h2", null, "Tools (via MCP gateway)"),
+    platform.agent.tools.map((t) => h("div", { className: "kv", key: t.name }, h("span", null, t.name), h("span", null, t.needs_approval ? "needs approval" : "read"))),
+    h("h2", null, "Middleware order"),
+    h("pre", null, platform.agent.middleware.join(" → ")),
+    h("h2", null, "LLM spend by team"),
+    Object.entries(teams).map(([name, t]) => h("div", { className: "kv", key: name }, h("span", null, name), h("span", null, `${t.requests} req · ${t.tokens} tok · $${t.cost_usd.toFixed(4)}`))),
+    h("h2", null, "MCP audit (latest)"),
+    (platform.audit || []).slice().reverse().map((r, i) => h("div", { className: "kv", key: i },
+      h("span", { className: r.decision === "deny" || r.event === "auth_denied" ? "deny" : "allow" }, r.tool || r.event),
+      h("span", null, `${r.agent || "?"}${r.user ? " for " + r.user : ""} · ${r.decision || "denied"}`))),
+    trace && h(React.Fragment, null,
+      h("h2", null, `Trace ${trace.trace_id.slice(0, 8)}`),
+      trace.spans.map((s, i) => h("div", { className: "kv", key: i },
+        h("span", null, s.span === "tool_call" ? s.tool : s.span === "model_call" ? `model (${s.outcome || "failed"})` : "turn"),
+        h("span", null, `${s.ms} ms${s.cost_usd ? " · $" + s.cost_usd.toFixed(6) : ""}`)))));
+}
+
+function App() {
+  const [state, setState] = useState(C.initial());
+  const [tenant, setTenant] = useState("acme");
+  const [user, setUser] = useState("amit");
+  const [thread, setThread] = useState(() => { try { return localStorage.getItem("thread") || crypto.randomUUID(); } catch { return crypto.randomUUID(); } });
+  const [draft, setDraft] = useState("");
+  const [platform, setPlatform] = useState(null);
+  const [trace, setTrace] = useState(null);
+  const logRef = useRef(null);
+  const headers = { "content-type": "application/json", "x-user-id": user, "x-tenant-id": tenant };
+
+  const refreshPlatform = useCallback(() => fetch("/v1/platform").then((r) => r.json()).then(setPlatform).catch(() => {}), []);
+
+  // History is the recorded events replayed through the same reducer used live.
+  useEffect(() => {
+    try { localStorage.setItem("thread", thread); } catch {}
+    fetch(`/v1/threads/${thread}/events`, { headers }).then((r) => r.json()).then((d) => setState(C.replay(d.events))).catch(() => setState(C.initial()));
+    refreshPlatform();
+  }, [thread, tenant, user]);
+
+  useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [state]);
+
+  async function run(body) {
+    setState((s) => ({ ...s, busy: true }));
+    try {
+      const res = await fetch("/v1/turns", { method: "POST", headers, body: JSON.stringify({ thread_id: thread, ...body }) });
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "", ended = false;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const parsed = C.parseSse(buffer + decoder.decode(value, { stream: true }));
+        buffer = parsed.rest;
+        for (const event of parsed.events) {
+          if (event.type === "run_completed" || event.type === "run_failed") ended = true;
+          setState((s) => C.reduce(s, event));
+        }
+      }
+      if (!ended) throw new Error("stream closed before the run finished");
+    } catch (e) {
+      setState((s) => C.reduce(s.busy && s.turns.length ? s : C.reduce(s, { type: "run_started", trace_id: "" }), { type: "run_failed", code: "client", message: String(e.message || e) }));
+    }
+    refreshPlatform();
+  }
+
+  const send = (text) => { const t = (text ?? draft).trim(); if (!t || state.busy) return; setDraft(""); run({ message: t }); };
+  const decide = (decision) => { setState((s) => C.answer(s, decision)); run({ decision }); };
+  const showTrace = (id) => fetch(`/v1/traces/${id}`).then((r) => r.json()).then(setTrace).catch(() => {});
+
+  return h("div", { className: "app" },
+    h("div", { className: "chat" },
+      h("header", null,
+        h("h1", null, "Support operations assistant"),
+        h("label", null, "Account", h("select", { value: tenant, onChange: (e) => setTenant(e.target.value) }, ["acme", "zenith"].map((t) => h("option", { key: t }, t)))),
+        h("label", null, "User", h("select", { value: user, onChange: (e) => setUser(e.target.value) }, ["amit", "dana"].map((t) => h("option", { key: t }, t)))),
+        h("button", { onClick: () => { setTrace(null); setThread(crypto.randomUUID()); } }, "New chat")),
+      h("div", { className: "log", ref: logRef, role: "log", "aria-busy": state.busy },
+        h("div", { className: "inner" },
+          state.turns.length === 0 && h("div", { className: "meta" }, "Ask about a customer, a ticket or a policy. Writes pause for your approval."),
+          state.turns.map((t, i) => h(Turn, { key: i, turn: t, onDecide: decide, onTrace: showTrace, busy: state.busy })))),
+      h("div", { className: "composer" },
+        h("div", { className: "chips" }, SUGGESTIONS.map((s) => h("button", { key: s, disabled: state.busy, onClick: () => send(s) }, s))),
+        h("div", { className: "inner" },
+          h("textarea", { value: draft, rows: 1, placeholder: "Message the assistant", onChange: (e) => setDraft(e.target.value),
+            onKeyDown: (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } } }),
+          h("button", { className: "primary", disabled: state.busy || !draft.trim(), onClick: () => send() }, "Send")))),
+    h(Side, { platform, trace }));
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(h(App));
+</script>
+</body>
+</html>

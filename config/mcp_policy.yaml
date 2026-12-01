@@ -1,0 +1,16 @@
+# MCP gateway: which non-human identity may reach which tools.
+# Deny by default: a tool not matched by `allow` is neither listed nor callable.
+upstreams:
+  crm:     http://127.0.0.1:8011/mcp
+  tickets: http://127.0.0.1:8012/mcp
+agents:
+  support-assistant:          # interactive, acts on behalf of a signed-in user
+    key: dev-support-agent-key
+    allow: ["crm_*", "tickets_*"]
+    requires_user: true
+    read_only: false
+  nightly-digest:             # unattended, scheduled: no human to approve anything
+    key: dev-digest-agent-key
+    allow: ["tickets_search_tickets", "crm_list_customers", "crm_update_customer_plan"]
+    requires_user: false
+    read_only: true           # so the write above is still refused, by annotation

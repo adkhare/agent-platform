@@ -1,0 +1,18 @@
+# LLM gateway tenants. A key identifies a team; limits and cost roll up per team.
+teams:
+  support:
+    key: dev-support-llm-key
+    requests_per_minute: 120
+    monthly_token_budget: 2000000
+  platform-evals:
+    key: dev-evals-llm-key
+    requests_per_minute: 600
+    monthly_token_budget: 5000000
+  scheduled-jobs:         # unattended agents, so their spend is not charged to a person's team
+    key: dev-jobs-llm-key
+    requests_per_minute: 60
+    monthly_token_budget: 500000
+  tiny-budget:            # exists to demonstrate a budget refusal
+    key: dev-tiny-llm-key
+    requests_per_minute: 60
+    monthly_token_budget: 300
